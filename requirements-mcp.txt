@@ -1,3 +1,11 @@
 # Only the MCP server (mcp/carvera_mcp.py) and tests/test_mcp.py need this. The Carvera Control server
 # itself uses the Python standard library only. tools/spoilboard_drawing.py additionally needs matplotlib.
-mcp>=1.2
+#
+# mcp >=1.30.0: the first 1.x release with every published advisory fixed (docs/DEPENDENCY-AUDIT.md).
+# mcp <2: mcp 2.0 removed mcp.server.fastmcp (FastMCP became MCPServer), which this server imports.
+mcp>=1.30.0,<2
+# Transitive dependencies of mcp, floored at their patched releases so that an existing environment
+# upgrades too. This stdio server never reaches them (they serve mcp's HTTP and OAuth code paths).
+pyjwt>=2.15.0
+python-multipart>=0.0.31
+pydantic-settings>=2.14.2

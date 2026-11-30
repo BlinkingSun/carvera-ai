@@ -153,6 +153,41 @@ Command-line options: `python3 -m carvera_control [--port N] [--machine IP] [--m
 `X-Source: mcp`: `machine_status`, `get_activity`, `get_messages`, `list_points`, `save_point`,
 `edit_point`, `delete_point`, `goto_point`, `jog`, `move_to`, `home`, `tool_change`, `probe_z`,
 `set_work_zero`, `send_gcode`, `vacuum`, `feed_hold`, `resume`, `stop`, `unlock`, `connect`,
-`disconnect`, `discover` and `open_ui`. It starts the server if it is not running (`CARVERA_PORT` selects
-the port). There is deliberately no spindle tool: agents start the spindle only when the user asks for
-a cut.
+`disconnect`, `discover` and `open_ui` (`CARVERA_PORT` selects the port). There is deliberately no
+spindle tool: agents start the spindle only when the user asks for a cut.
+
+The five read-only tools (`machine_status`, `get_activity`, `get_messages`, `list_points`, `discover`)
+never start the server. If it is down, they return an error saying to start Carvera Control. Every other
+tool starts the server if it is not running. Starting it does not connect to or move the machine.
+
+Every tool declares all four MCP hints. The reason for each judgement is a comment above the tool in
+`mcp/carvera_mcp.py`, and `tests/test_mcp.py` asserts this table against `list_tools()`.
+"Open world" means the tool reaches past the local server and its one machine: the LAN, another host,
+or a browser.
+
+| Tool | Read-only | Destructive | Idempotent | Open world | Side effect |
+|---|---|---|---|---|---|
+| `machine_status` | yes | no | yes | no | none |
+| `get_activity` | yes | no | yes | no | none |
+| `get_messages` | yes | no | yes | no | none |
+| `list_points` | yes | no | yes | no | none |
+| `discover` | yes | no | yes | yes | listens for UDP 3333 broadcasts; sends nothing |
+| `connect` | no | no | yes | yes | opens the machine connection (any host given) |
+| `disconnect` | no | yes | yes | no | closes it; a playing program loses the server's kill switch |
+| `open_ui` | no | no | no | yes | opens a Safari tab |
+| `jog` | no | yes | no | no | moves the machine |
+| `move_to` | no | yes | yes | no | moves the machine (absolute) |
+| `home` | no | yes | no | no | moves the machine |
+| `tool_change` | no | yes | no | no | moves the machine, changes the TLO |
+| `probe_z` | no | yes | no | no | moves the machine, sets work Z0 and resets the TLO |
+| `set_work_zero` | no | yes | yes | no | changes the work offset |
+| `send_gcode` | no | yes | no | no | anything G-code can do (tool changes and, by default, spindle starts are refused) |
+| `goto_point` | no | yes | no | no | moves the machine |
+| `vacuum` | no | no | yes | no | switches the dust-extraction vacuum |
+| `feed_hold` | no | no | yes | no | pauses motion |
+| `resume` | no | yes | yes | no | restarts held motion |
+| `stop` | no | yes | yes | no | aborts motion and the running job; leaves Alarm |
+| `unlock` | no | no | yes | no | clears the alarm lock |
+| `save_point` | no | yes | yes | no | writes a point; overwrites the given axes of an existing one |
+| `edit_point` | no | yes | yes | no | replaces a note or renames a point |
+| `delete_point` | no | yes | yes | no | deletes a point |

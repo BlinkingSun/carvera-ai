@@ -207,13 +207,13 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 |---|---|
 | `carvera_control/` | The server (standard library only). `machine.py` = connection, status parsing, operations (jog, move, home, tool change with deep probe stow, probe, zero, raw G-code, vacuum, spindle, upload/run). `program.py` = program analysis, XMODEM upload, run with kill switch. `server.py` = HTTP API, jobs, config. `remote.py` = phone and tablet access (LAN listener, pairing, allowlist). `store.py` = activity log and saved points. |
 | `web/` | The web UI (`index.html`, `app.js`, `style.css`, with the phone and tablet layout), plus `manifest.webmanifest` and icons for Add to Home Screen. Served by the server. No build step. |
-| `mcp/carvera_mcp.py` | MCP server (stdio) exposing the API as 24 tools for agents. Starts the server if it isn't running. |
+| `mcp/carvera_mcp.py` | MCP server (stdio) exposing the API as 24 tools for agents, each with all four MCP hints (read-only, destructive, idempotent, open world). Tools that act start the server if it isn't running; read-only tools never do. |
 | `skill/carvera-ai/SKILL.md` | The Carvera AI skill: the agent's playbook for this machine. |
 | `skill/carvera-ai/bin/carvera-open` | Starts the server, connects, opens the UI and prints the machine context (state, offsets, site rules, points, activity) for the agent. |
 | `skill/carvera-ai/bin/carvera-api` | `carvera-api METHOD /path [json]`: calls the API as the agent; POSTs wait for the job. |
 | `site-rules.txt` | Your machine's hard rules (no-go zones, keep-outs). Printed by `carvera-open` every session. Ships with the reference setup's rules. |
 | `sim/carvera_sim.py` | A Carvera simulator (status, ATC, probing, XMODEM upload, SD playback, vacuum, spindle, tool rack, alarms) that mimics firmware 1.0.3's quirks. |
-| `tests/` | End-to-end tests against the simulator: `test_e2e.py` (UI/API flow, vacuum, probe stow, spindle, phone access), `test_program.py` (upload, run, kill switch), `test_mcp.py` (MCP tools). |
+| `tests/` | End-to-end tests against the simulator: `test_e2e.py` (UI/API flow, vacuum, probe stow, spindle, phone access), `test_program.py` (upload, run, kill switch), `test_mcp.py` (all 24 MCP tools, their hints, and the rule that read-only tools never start the server). |
 | `tools/spoilboard_holes.py` | Generates the spoilboard hole program from Makera's C1 bed pattern, routed around the anchor. |
 | `tools/spoilboard_drawing.py` | Draws the A3 spoilboard PDF from the hole program. |
 | `tools/leveling/` | Offline auto-leveling: parse a probed grid, level a program, verify the result. See [docs/LEVELING.md](docs/LEVELING.md). |
@@ -231,6 +231,7 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 - [docs/LEVELING.md](docs/LEVELING.md): how the Carvera's leveling really works, and offline leveling.
 - [docs/PHONE.md](docs/PHONE.md): phone and tablet control: setup, the setup prompt, security, troubleshooting.
 - [docs/FIRMWARE-NOTES.md](docs/FIRMWARE-NOTES.md): firmware 1.0.3 protocol facts found on the real machine.
+- [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md): the MCP dependency pins, the advisories they fix, and why none reach this server.
 - [machines/makera-carvera-c1/README.md](machines/makera-carvera-c1/README.md): the C1 kit.
 
 ## Tests
@@ -239,7 +240,7 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 python3 tests/test_e2e.py         # simulator <- server <- HTTP API: full flow, vacuum, probe stow, spindle, phone access
 python3 tests/test_program.py     # analyze, XMODEM upload (NAK, busy), md5, play with tool changes, kill switch
 python3 sim/carvera_sim.py & python3 -m carvera_control --sim --port 17999 --data /tmp/cc-mcp & \
-  python3 tests/test_mcp.py 17999 # MCP tools over stdio (needs the mcp package)
+  python3 tests/test_mcp.py 17999 # all MCP tools + hints over stdio (needs requirements-mcp.txt); refuses a non-sim server
 ```
 
 ## Credits and license
