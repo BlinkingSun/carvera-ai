@@ -6,17 +6,22 @@ Checks, in order:
   2. lifecycle  in-process, with nothing listening: the read-only tools never call _start_server and
                 every other tool does (stubbed, so nothing is spawned).
   3. down       over stdio, with nothing listening: every read-only tool fails with "not running",
-                and nothing starts listening and data/server.log is untouched.
-  4. flow       every one of the tools is called at least once against the simulator.
+                nothing starts listening and no data/ folder is created.
+  4. flow       every one of the tools is called at least once against the simulator, and none of
+                them starts a server of its own.
 
 The server on <server_port> must be a --sim server. That is checked before the first tool call, so this
 script never reaches a real machine. open_ui runs against a stub `open` command first on PATH, so no
-browser starts.
+browser starts. Checks 3 and 4 run a copy of the MCP server from an empty temporary project folder
+(isolated_copy), so nothing they do can touch this project's data/ folder, where a Carvera Control
+server you have running writes its log and keeps your points.
 """
 import asyncio
+import filecmp
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -99,6 +104,28 @@ def server_env(port, **extra) -> dict:
     return env | {"CARVERA_PORT": str(port)} | extra
 
 
+def isolated_copy(tmp: str) -> str:
+    """Copy mcp/carvera_mcp.py into an empty project folder under tmp and return the copy's path.
+
+    The MCP server takes its project folder (ROOT) from its own location, and _start_server appends to
+    ROOT/data/server.log and runs `python -m carvera_control` in ROOT. A Carvera Control server you
+    have running writes to that same log, so checking this project's log for changes fails at random;
+    and a tool that wrongly started a server would start a second one on your real data/. Run from the
+    copy, such a tool creates tmp/root/data/ instead, which the checks look for, and cannot start a
+    server because there is no carvera_control package next to the copy.
+    """
+    os.makedirs(os.path.join(tmp, "root", "mcp"))
+    copy = os.path.join(tmp, "root", "mcp", "carvera_mcp.py")
+    shutil.copyfile(MCP_SERVER, copy)
+    assert filecmp.cmp(MCP_SERVER, copy, shallow=False), "the isolated copy differs from mcp/carvera_mcp.py"
+    return copy
+
+
+def data_dir(server: str) -> str:
+    """The data/ folder that the MCP server at `server` would create if it started Carvera Control."""
+    return os.path.join(os.path.dirname(os.path.dirname(server)), "data")
+
+
 # ----------------------------------------------------------------------------- 1. hints
 def check_hints(tools) -> None:
     names = {t.name for t in tools}
@@ -149,11 +176,10 @@ def check_lifecycle() -> None:
 
 
 # ----------------------------------------------------------------------------- 3. down
-async def check_down() -> None:
+async def check_down(server: str) -> None:
     port = free_port()
-    log = os.path.join(ROOT, "data", "server.log")
-    before = os.stat(log).st_size if os.path.exists(log) else None
-    params = StdioServerParameters(command=sys.executable, args=[MCP_SERVER], env=server_env(port))
+    data = data_dir(server)
+    params = StdioServerParameters(command=sys.executable, args=[server], env=server_env(port))
     async with stdio_client(params) as (r, w):
         async with ClientSession(r, w) as s:
             await s.initialize()
@@ -163,9 +189,8 @@ async def check_down() -> None:
                 assert "not running" in text(res) and "Start it" in text(res), (name, text(res))
     time.sleep(0.5)
     assert not listening(port), f"a read-only tool started a server on {port}"
-    after = os.stat(log).st_size if os.path.exists(log) else None
-    assert after == before, f"data/server.log changed ({before} -> {after})"
-    print(f"down: {sorted(READ_ONLY)} each fail with 'not running'; nothing started, server.log untouched")
+    assert not os.path.exists(data), f"a read-only tool tried to start the server ({data} was created)"
+    print(f"down: {sorted(READ_ONLY)} each fail with 'not running'; nothing started, no data/ created")
 
 
 # ----------------------------------------------------------------------------- 4. flow (simulator)
@@ -195,11 +220,11 @@ def near(a, b, tol=1e-3) -> bool:
     return abs(a - b) < tol
 
 
-async def check_flow(stub_dir: str) -> None:
+async def check_flow(stub_dir: str, server: str) -> None:
     require_sim(PORT)
     open_log = os.path.join(stub_dir, "open.log")
     env = server_env(PORT, PATH=stub_dir + os.pathsep + os.environ.get("PATH", ""), OPEN_LOG=open_log)
-    params = StdioServerParameters(command=sys.executable, args=[MCP_SERVER], env=env)
+    params = StdioServerParameters(command=sys.executable, args=[server], env=env)
     called: set[str] = set()
 
     async with stdio_client(params) as (r, w):
@@ -293,6 +318,7 @@ async def check_flow(stub_dir: str) -> None:
 
     missing = set(EXPECTED) - called
     assert not missing, f"tools not exercised: {sorted(missing)}"
+    assert not os.path.exists(data_dir(server)), "a tool started its own server instead of using the simulator's"
     print(f"flow: all {len(called)} tools called against the simulator")
 
 
@@ -305,13 +331,15 @@ async def main():
             print("tools:", len(tools), sorted(t.name for t in tools))
             check_hints(tools)
     check_lifecycle()
-    await check_down()
-    with tempfile.TemporaryDirectory(prefix="carvera-mcp-test-") as stub_dir:
+    with tempfile.TemporaryDirectory(prefix="carvera-mcp-test-") as tmp:
+        await check_down(isolated_copy(os.path.join(tmp, "down")))
+        stub_dir = os.path.join(tmp, "bin")
+        os.makedirs(stub_dir)
         stub = os.path.join(stub_dir, "open")
         with open(stub, "w") as f:
             f.write('#!/bin/sh\nprintf "%s\\n" "$@" > "$OPEN_LOG"\n')
         os.chmod(stub, 0o755)
-        await check_flow(stub_dir)
+        await check_flow(stub_dir, isolated_copy(os.path.join(tmp, "flow")))
     print("MCP OK")
 
 
