@@ -18,9 +18,10 @@ Carvera AI is three things in one repository:
    switches, and a full machine simulator for tests.
 2. **The Carvera AI skill**: a `SKILL.md` playbook plus two helper commands. It teaches an agent
    (Claude, Codex, Grok, Cursor, ...) how to drive the machine safely: what to read first, how the
-   firmware behaves, the safety rules, indexing math, probing, leveling and running jobs.
+   firmware behaves, the safety rules, indexing math, probing, leveling, engraving text and running jobs.
 3. **A machine kit for the Carvera C1**: a spoilboard drawing, a ready-to-run spoilboard hole program
-   and its generator, offline auto-leveling tools, and a script that fetches Makera's own 3D models.
+   and its generator, offline auto-leveling tools, a text engraving generator, and a script that fetches
+   Makera's own 3D models.
 
 ![Carvera Control web UI](docs/screenshot.png)
 
@@ -84,6 +85,28 @@ The agent follows the setup steps in the skill ([section 9](skill/carvera-ai/SKI
 
 <br clear="right">
 
+## Featured: engrave text from one sentence
+
+![Preview of "Carvera AI" engraved with a 60° V-bit at 0.6 mm deep](docs/engraving-preview.png)
+
+Labels, part numbers and fixture names, cut with a V-bit and no CAM software. Tell the agent what to
+write and it asks for whatever you left out: the size, how to place it (left, centred or right of the
+tool, top to bottom, several lines, rotated), how deep, and which bit is in which slot. Then it:
+
+- draws a preview with the grooves at their true width, before anything moves;
+- probes both ends of the text, so every pass stays the same depth below a slightly tilted surface;
+- runs a ghost pass 1 mm above the surface if you want to check the position first;
+- cuts in shallow passes (for example 8 × 0.1 mm) at the speed you choose.
+
+```text
+/carvera-ai Engrave "VISE 1" where the tool is now: left edge
+at the tool, centred top to bottom, 6 mm tall, 0.8 mm deep in
+0.1 mm passes. Slot 6 has a 60° V-bit. Ghost it first.
+```
+
+Single-stroke Hershey lettering, all printable ASCII, from `tools/engrave_text.py`.
+**[Engraving guide →](docs/ENGRAVING.md)**
+
 ---
 
 ## What an agent can do with it
@@ -103,6 +126,9 @@ Working examples from the reference machine, all driven by conversation:
 - **"Make me a new spoilboard."** The agent generated every hole of Makera's stock bed pattern from
   Makera's CAD, routed around the anchor block, wrote the program and the drawing, and cut it
   ([files and how-to](machines/makera-carvera-c1/spoilboard/)).
+- **"Engrave the part number here, 5 mm tall, 0.5 deep."** The agent asks for the format and the bit,
+  previews the lettering, probes the surface at both ends for tilt, offers a ghost pass, and cuts it in
+  shallow passes ([guide](docs/ENGRAVING.md)).
 - **"Turn the vacuum on" / "start the spindle at 12000."** Switches with read-back confirmation from the
   machine.
 - **"Set up phone control."** The agent turns on phone access, reads you the address and pairing code,
@@ -213,12 +239,13 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 | `skill/carvera-ai/bin/carvera-api` | `carvera-api METHOD /path [json]`: calls the API as the agent; POSTs wait for the job. |
 | `site-rules.txt` | Your machine's hard rules (no-go zones, keep-outs). Printed by `carvera-open` every session. Ships with the reference setup's rules. |
 | `sim/carvera_sim.py` | A Carvera simulator (status, ATC, probing, XMODEM upload, SD playback, vacuum, spindle, tool rack, alarms) that mimics firmware 1.0.3's quirks. |
-| `tests/` | End-to-end tests against the simulator: `test_e2e.py` (UI/API flow, vacuum, probe stow, spindle, phone access), `test_program.py` (upload, run, kill switch), `test_mcp.py` (all 24 MCP tools, their hints, and the rule that read-only tools never start the server). |
+| `tests/` | End-to-end tests against the simulator: `test_e2e.py` (UI/API flow, vacuum, probe stow, spindle, phone access), `test_program.py` (upload, run, kill switch), `test_mcp.py` (all 24 MCP tools, their hints, and the rule that read-only tools never start the server). `test_engrave.py` checks the engraving generator (no machine needed). |
 | `tools/spoilboard_holes.py` | Generates the spoilboard hole program from Makera's C1 bed pattern, routed around the anchor. |
 | `tools/spoilboard_drawing.py` | Draws the A3 spoilboard PDF from the hole program. |
+| `tools/engrave_text.py` | Text engraving: single-stroke Hershey lettering to G-code with depth passes, surface tilt compensation, a ghost pass and a preview. Font data and its notice in `tools/fonts/`. See [docs/ENGRAVING.md](docs/ENGRAVING.md). |
 | `tools/leveling/` | Offline auto-leveling: parse a probed grid, level a program, verify the result. See [docs/LEVELING.md](docs/LEVELING.md). |
 | `machines/makera-carvera-c1/` | The machine kit: facts, the spoilboard (drawing, program, layout, README with a copy-paste prompt) and the 3D-model fetch script. |
-| `docs/` | API, firmware notes, safety, harness setup, Fusion workflow, leveling. |
+| `docs/` | API, firmware notes, safety, harness setup, Fusion workflow, leveling, engraving. |
 | `Carvera Control.command` | macOS double-click launcher. |
 | `data/` (created at runtime, git-ignored) | Your `config.json`, activity log, saved points and server log. |
 
@@ -229,6 +256,7 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 - [docs/HARNESSES.md](docs/HARNESSES.md): setup for Claude Code, Codex, Grok, Cursor, Gemini and other MCP clients.
 - [docs/FUSION-WORKFLOW.md](docs/FUSION-WORKFLOW.md): text to model to CAM to finished part.
 - [docs/LEVELING.md](docs/LEVELING.md): how the Carvera's leveling really works, and offline leveling.
+- [docs/ENGRAVING.md](docs/ENGRAVING.md): engraving text with a V-bit: what the agent asks, the generator's options, groove widths, the font.
 - [docs/PHONE.md](docs/PHONE.md): phone and tablet control: setup, the setup prompt, security, troubleshooting.
 - [docs/FIRMWARE-NOTES.md](docs/FIRMWARE-NOTES.md): firmware 1.0.3 protocol facts found on the real machine.
 - [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md): the MCP dependency pins, the advisories they fix, and why none reach this server.
@@ -239,6 +267,7 @@ setup's dowel and anchor rules), and read [docs/SAFETY.md](docs/SAFETY.md).
 ```sh
 python3 tests/test_e2e.py         # simulator <- server <- HTTP API: full flow, vacuum, probe stow, spindle, phone access
 python3 tests/test_program.py     # analyze, XMODEM upload (NAK, busy), md5, play with tool changes, kill switch
+python3 tests/test_engrave.py     # engraving generator: anchors, passes, surface tilt, ghost, program shape
 python3 sim/carvera_sim.py & python3 -m carvera_control --sim --port 17999 --data /tmp/cc-mcp & \
   python3 tests/test_mcp.py 17999 # all MCP tools + hints over stdio (needs requirements-mcp.txt); refuses a non-sim server
 ```
@@ -250,5 +279,8 @@ python3 sim/carvera_sim.py & python3 -m carvera_control --sim --port 17999 --dat
   here (that repository has no license); `machines/makera-carvera-c1/3d-model/fetch_makera_models.sh`
   downloads them from the source.
 - The Carvera firmware is Smoothieware-based; the protocol notes come from testing firmware 1.0.3.
+- The engraving font is Hershey Roman Simplex. The Hershey Fonts were originally created by Dr. A. V.
+  Hershey while working at the U. S. National Bureau of Standards; the data format was originally created
+  by James Hurt, Cognition, Inc. Notice: `tools/fonts/HERSHEY-LICENSE.txt`.
 - Carvera AI is released under the [MIT License](LICENSE). Not affiliated with Makera, Anthropic,
   OpenAI, xAI, Google, Cursor or Autodesk.

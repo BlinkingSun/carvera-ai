@@ -1,6 +1,6 @@
 ---
 name: carvera-ai
-description: Carvera AI — drive a Makera Carvera CNC (C1, firmware 1.0.3) from plain-text conversation through Carvera Control, a local server with a jog/indexing web UI, an HTTP API and an MCP server. It starts the server, connects to the machine over Wi-Fi, opens the UI and loads the machine state, saved indexing points, recent UI activity, site rules, the API and the firmware's quirks into context, so the agent can plan, do the math, probe, level, upload and run programs with the user, and walks the user through phone and tablet control. Use when the user types /carvera-ai, or asks to open, connect to, control, jog, probe, index, level or run a job on the Carvera, or to set up phone or tablet control, the CNC, the jog UI or "Carvera Control". Text after /carvera-ai is the first task. Always obey the site rules printed by carvera-open (reference setup: the tool never goes below the spoilboard top within R5 of the dowels at X82.5 Y126 and X171 Y37.5, and nothing travels over anchor 1).
+description: Carvera AI — drive a Makera Carvera CNC (C1, firmware 1.0.3) from plain-text conversation through Carvera Control, a local server with a jog/indexing web UI, an HTTP API and an MCP server. It starts the server, connects to the machine over Wi-Fi, opens the UI and loads the machine state, saved indexing points, recent UI activity, site rules, the API and the firmware's quirks into context, so the agent can plan, do the math, probe, level, upload and run programs with the user, engrave text with a V-bit, and walks the user through phone and tablet control. Use when the user types /carvera-ai, or asks to open, connect to, control, jog, probe, index, level or run a job on the Carvera, or to set up phone or tablet control, or to engrave text, a label or a part number, the CNC, the jog UI or "Carvera Control". Text after /carvera-ai is the first task. Always obey the site rules printed by carvera-open (reference setup: the tool never goes below the spoilboard top within R5 of the dowels at X82.5 Y126 and X171 Y37.5, and nothing travels over anchor 1).
 ---
 
 # Carvera AI
@@ -221,3 +221,61 @@ my iPad"), follow these steps. The user's guide is `docs/PHONE.md`; point them t
 **Rules:** turn phone access on or off, and forget devices (`POST /api/remote/forget '{"id":...}'`, no
 id = all), only when the user asks. A phone cannot reach `/api/remote`, raw G-code or programs (403),
 which is by design.
+
+## 10. Engraving text (V-bit)
+
+When the user asks to engrave, mark or label something ("engrave VISE 1 here", "put the part number on
+it"), do not send them to CAM software. `tools/engrave_text.py` turns text into single-stroke lettering
+(Hershey Roman Simplex, all printable ASCII) and writes the engraving program, a ghost program and a
+preview. The full guide is `docs/ENGRAVING.md`.
+
+**1. Ask first.** Use one question round that covers everything the user hasn't already said:
+- **Text**, including any line breaks.
+- **Size**: the capital height in mm.
+- **Format**: where the text attaches to the current tool position (or to a point they name).
+  - Horizontal: left / center / right. Vertical: top / middle / baseline / bottom ("centered top to
+    bottom" = middle).
+  - For several lines: their alignment.
+  - Rotation, if the text runs along Y.
+- **Depth**: the final depth and the step per pass. 0.1 mm passes are a good default in aluminium.
+- **Tool**: which slot, the bit type and angle (30/60/90° V-bit, or a small end mill), and the tip
+  width if it is flat-tipped. Also the speeds; the defaults are slow: 150 mm/min, plunge 40, 18 000 rpm.
+  "Half speed" means half the feed, not half the rpm (less rpm makes each tooth take a bigger bite on a
+  V-bit).
+
+**2. Preview before any motion.** Read status (tool, position) and run the generator with the anchor
+at the current work XY:
+```sh
+python3 "$CARVERA_CONTROL_HOME/tools/engrave_text.py" "VISE 1" --height 6 --anchor left-middle \
+  --x <work X> --y <work Y> --depth 0.8 --step 0.1 --bit-angle 60 --tool 6 --feed 150 --plunge 40 \
+  --out text.cnc --ghost text_ghost.cnc --preview text.png
+```
+- Look at the PNG and show it to the user.
+- Check the printed work extents (± half the groove) against the site rules.
+- The groove is tip + 2·depth·tan(angle/2). The generator warns when it is over 22% of the capital
+  height.
+
+**3. Probe the surface.**
+- Lift straight up to machine Z −3 BEFORE swapping a short bit for the probe. The probe is usually
+  longer, so at jog height it would hit the part.
+- Load T0 and feed down to about 10 mm above the surface.
+- `probe_z` with `set_zero` at one end of the text.
+- Move at Z +10 to the other end and `probe_z` with `"set_zero": false`. For a 2-D block, probe a
+  third point off that line.
+- Pass the readings as `--surface "x1,y1,0;x2,y2,dz2"`. 1 point = constant, 2 = slope along the line,
+  3+ = plane. Every pass then stays at the same depth below the real surface.
+
+**4. Stow the probe, reload the bit, generate the final files.**
+- Stow with `/api/tool -1` (deep stow) and check that the docked voltage rises.
+- Load the bit through `/api/tool`; the tool setter measures it against the probe.
+- Re-run the generator with `--surface`. G54 X/Y stays as it was; only Z0 moves to the engraving
+  surface. Tell the user, because the next part needs a fresh Z probe.
+
+**5. Ghost first, then cut.**
+- Upload both files, then offer the ghost pass: the same strokes 1 mm up, spindle and vacuum off. Run
+  it if the user wants it.
+- Show the preflight: text, size, anchor, extents, groove, passes, speeds and time.
+- On "go": `M370`, vacuum on, run, watch, and switch the vacuum off at the end.
+
+The program has no tool change, lifts to machine Z −3 before any XY move, rapids to 0.3 mm above the
+surface and plunges from there, and never writes nested comments. Tests: `tests/test_engrave.py`.
