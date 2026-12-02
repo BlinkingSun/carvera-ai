@@ -4,7 +4,13 @@ Carvera AI engraves text, labels and part numbers with a V-bit, straight from a 
 software is involved: `tools/engrave_text.py` turns the text into single-stroke lettering and writes the
 program, a ghost program and a preview.
 
-![Preview of "Carvera AI" engraved with a 60° V-bit at 0.6 mm](engraving-preview.png)
+![LowVice_1 engraved into an aluminium vise base with a 60° V-bit, 6 mm letters, 0.8 mm deep](engraving-photo.jpg)
+
+*"LowVice_1" on a vise, straight from a text conversation: no model, no CAM. 6 mm capitals, 60° V-bit,
+the surface probed at both ends (it rose 0.05 mm over 41.5 mm and every pass followed it), a ghost pass
+1 mm up, then 8 × 0.1 mm to 0.8 mm at 75 mm/min in 19 minutes. That job used the first, hand-drawn
+version of the lettering; the generator now uses the Hershey font below, which looks almost the same and
+covers every printable character.*
 
 ## Ask your agent
 
@@ -40,6 +46,8 @@ If you leave anything out, the agent asks before it does anything. It needs:
    the engraved surface.
 
 ## The generator
+
+![Preview of "Carvera AI" from the generator: grooves at their real width for a 60° V-bit at 0.6 mm](engraving-preview.png)
 
 ```sh
 python3 tools/engrave_text.py "VISE 1" --height 6 --anchor left-middle --x 25 --y 40 \

@@ -85,9 +85,13 @@ The agent follows the setup steps in the skill ([section 9](skill/carvera-ai/SKI
 
 <br clear="right">
 
-## Featured: engrave text from one sentence
+## Featured: from a sentence straight to a cut, no modeling, no CAM
 
-![Preview of "Carvera AI" engraved with a 60° V-bit at 0.6 mm deep](docs/engraving-preview.png)
+[![LowVice_1 engraved into an aluminium vise base with a 60° V-bit, 6 mm letters, 0.8 mm deep, cut from a text conversation](docs/engraving-photo.jpg)](docs/ENGRAVING.md)
+
+*"LowVice_1", engraved on a vise from a text conversation: 6 mm capitals, a 60° V-bit, a ghost pass
+1 mm up first, then eight 0.1 mm passes to 0.8 mm in 19 minutes. No model and no CAM: the agent wrote
+the toolpath itself. This job became `tools/engrave_text.py`.*
 
 Labels, part numbers and fixture names, cut with a V-bit and no CAM software. Tell the agent what to
 write and it asks for whatever you left out: the size, how to place it (left, centred or right of the
